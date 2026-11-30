@@ -62,27 +62,29 @@ The player outputs at 100%; loudness is controlled by the physical knob on the s
 ## Lounge officer presence sensor
 
 An ESP32 with an LM393 photoresistor module in the officer lounge reports whether
-the room light is on. The bot exposes an HTTP endpoint for the device and keeps a
-single, minimal embed in a channel updated in place.
+the room light is on. The ESP32 is wired by USB to `ieee-tamu-5B`; a serial bridge
+on that host posts the state to the bot, which keeps a single, minimal embed in a
+channel updated in place. The ESP32 has no Wi-Fi or HTTP code.
 
-- `POST /officer-status` — the device sends a JSON status update
+- `POST /officer-status` — the serial bridge sends a JSON status update
 - `GET /officer-status` — inspect the last known state of every device
 
 Environment:
 
 - `OFFICER_STATUS_CHANNEL_ID` — channel that holds the live status embed (required)
-- `OFFICER_STATUS_API_KEY` — shared secret the device sends as `Authorization: Bearer <key>`. If empty, unauthenticated posts are allowed
+- `OFFICER_STATUS_API_KEY` — shared secret the bridge sends as `Authorization: Bearer <key>`. If empty, unauthenticated posts are allowed
 - `OFFICER_STATUS_STALE_SECONDS` — mark a device offline after this many seconds without an update, default `90`
 
 The embed shows **Officer present** when any device reports `greenActive: true`
 (the light is on) and **Lounge empty** when every device reports the light off. A
 device that stops sending heartbeats is shown as offline. The message is recreated
-automatically if it was deleted, so the device does not need to know the message
+automatically if it was deleted, so the bridge does not need to know the message
 ID.
 
 Firmware for the ESP32 light sensor is in
-[`firmware/lounge-light-sensor`](firmware/lounge-light-sensor). It includes
-wiring, potentiometer calibration, flashing, and configuration instructions.
+[`firmware/lounge-light-sensor`](firmware/lounge-light-sensor). The serial bridge
+and udev rule live in the `nix-cluster` repository under
+`modules/lounge-presence.nix`.
 
 ## Printing
 

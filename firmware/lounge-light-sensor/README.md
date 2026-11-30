@@ -1,8 +1,9 @@
 # Lounge officer presence sensor
 
-ESP32 firmware that reports whether the lounge light is on. It posts to the
-Discord bot's `POST /officer-status` endpoint, and the bot keeps a single embed in
-the configured channel updated in place.
+ESP32 firmware for the lounge light sensor. The ESP32 is connected by USB to
+`ieee-tamu-5B` and only writes to its serial port. A small systemd service on
+that host reads the serial lines and posts the presence state to the Discord
+bot. The ESP32 has no Wi-Fi or HTTP code.
 
 ## Hardware
 
@@ -13,73 +14,40 @@ the configured channel updated in place.
 | Green LED (optional)         | GPIO 23 -> 220-330 ohm resistor -> LED -> GND |
 
 Power the module from **3.3 V**, not 5 V, so its DO output stays within the
-ESP32's voltage range. The module has its own potentiometer: adjust it until the
-module's DO indicator LED turns on when the room light is on and turns off when
-the room is dark.
+ESP32's voltage range. Adjust the module's potentiometer until its DO indicator
+LED turns on when the room light is on and turns off when the room is dark.
 
 Most LM393 light modules output **LOW** when light is detected. If yours does the
 opposite, change `LIGHT_ACTIVE_LOW` to `false` near the top of the sketch.
 
-The LEDs are optional local indicators; leave the pins unconnected if you do not
-use them.
+## Serial protocol
 
-## Bot configuration
+The ESP32 prints one of these lines at **115200 8N1**:
 
-In `discord/.env`:
-
-```sh
-OFFICER_STATUS_CHANNEL_ID=123456789012345678
-OFFICER_STATUS_API_KEY=<generated-secret>
-OFFICER_STATUS_STALE_SECONDS=90
+```text
+PRESENCE:PRESENT
+PRESENCE:EMPTY
 ```
 
-Generate a secret with:
+It prints the current state once at boot, on every stable change, and every 15
+seconds as a heartbeat. The host bridge ignores any other line, including the
+ESP32 boot noise. If the USB cable is unplugged or the ESP32 dies, heartbeats
+stop and the bot marks the sensor offline after 90 seconds.
 
-```sh
-head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'
-```
+## Host bridge
 
-The bot must be restarted after changing these values. The channel needs
-`View Channel`, `Send Messages`, and `Embed Links` permissions for the bot.
+The bridge runs on `ieee-tamu-5B` as the `lounge-presence` systemd service. It
+reads `/dev/lounge-presence`, which is a udev symlink for the CP2102 adapter, and
+posts to `http://192.168.1.10/officer-status` with the bearer key from SOPS.
 
-## Firmware configuration
-
-Copy the example secrets file and fill in the real values:
-
-```sh
-cp secrets.example.h secrets.h
-```
-
-Edit `secrets.h`:
-
-```cpp
-constexpr char WIFI_SSID[] = "IEEE TAMU Lounge";
-constexpr char WIFI_PASSWORD[] = "the-lounge-wifi-password";
-constexpr char STATUS_URL[] = "http://192.168.1.10/officer-status";
-constexpr char API_KEY[] = "the-value-of-OFFICER_STATUS_API_KEY";
-constexpr char DEVICE_ID[] = "esp32-lounge-light-1";
-```
-
-`secrets.h` is gitignored, so Wi-Fi credentials and the API key stay out of the
-repository. The sketch includes it automatically:
-
-```cpp
-#include "secrets.h"
-```
-
-- `STATUS_URL` defaults to `ieee-tamu-5B` on the lounge LAN. Traefik on that host
-  routes `/officer-status` to the bot, and the route only matches requests made
-  to `192.168.1.10`, so it is not reachable through the public tunnel.
-- `API_KEY` must exactly match `OFFICER_STATUS_API_KEY` from `discord/.env`.
-- `DEVICE_ID` is used in API responses and when multiple sensors report. One
-  sensor produces a single uncluttered Discord embed.
-
-The sketch also supports `https://` URLs, but the default LAN URL is plain HTTP
-and never leaves the local network.
+The service and udev rule live in the `nix-cluster` repository under
+`modules/lounge-presence.nix`.
 
 ## Flash and test
 
-With the ESP32 Arduino core installed (`arduino-cli core install esp32:esp32`):
+The ESP32 is normally plugged into `ieee-tamu-5B`. For flashing, move the USB
+cable to your workstation (or stop the host bridge first if flashing from the
+host) and run:
 
 ```sh
 arduino-cli compile --fqbn esp32:esp32:esp32 .
@@ -87,34 +55,24 @@ arduino-cli upload --fqbn esp32:esp32:esp32 -p /dev/ttyUSB0 .
 arduino-cli monitor -p /dev/ttyUSB0 -c baudrate=115200
 ```
 
-Or open the folder in the Arduino IDE and upload normally.
-
-The serial monitor prints the boot state and each detected change, for example:
+Or open the folder in the Arduino IDE and upload normally. The serial monitor
+should show:
 
 ```text
-[LIGHT] ON - officer present
+PRESENCE:PRESENT
+[BOOT] lounge light sensor ready, state: PRESENT
 ```
 
-Before flashing, verify the endpoint from a computer on the same network:
+Cover or uncover the sensor; within about a second you should see the state
+change, followed by the heartbeat every 15 seconds.
 
-```sh
-curl -X POST http://192.168.1.10/officer-status \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <OFFICER_STATUS_API_KEY>" \
-  -d '{"deviceId":"test-device","greenActive":true}'
-```
-
-The response is `{"success":true,...}` and the Discord embed should switch to
-green. A `401` means the API key does not match. A `404` means the request did
-not reach the LAN host or the module is not registered.
+Once flashed, plug the ESP32 back into the same USB port on `ieee-tamu-5B`. The
+udev rule recreates `/dev/lounge-presence` and the bridge reconnects
+automatically.
 
 ## Behaviour
 
-- Reads the light sensor and requires one second of stable state before reporting
-  a change.
-- Sends immediately when the light turns on or off, then heartbeats every 15
-  seconds.
-- The bot marks the sensor offline after 90 seconds without an update.
-- Failed requests are retried every 5 seconds. A change made while the network is
-  down is still sent once the connection recovers.
-- Wi-Fi is retried every 10 seconds without blocking the loop for long.
+- Requires one second of stable light state before reporting a change.
+- Reports immediately on change, then heartbeats every 15 seconds.
+- No Wi-Fi, HTTP, API key, or network configuration on the ESP32.
+- Optional LEDs show green for present, red for empty.

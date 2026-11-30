@@ -195,11 +195,6 @@ a single minimal embed in `OFFICER_STATUS_CHANNEL_ID`. When
 - `deviceId` (required): stable device identifier, max 64 characters.
 - `greenActive` (optional): boolean. `true` means the room light is on and an
   officer is present.
-- `uptimeSec` (optional): device uptime in seconds.
-- `rssi` (optional): Wi-Fi signal strength in dBm.
-
-`uptimeSec` and `rssi` are kept for debugging but are not shown in the Discord
-embed.
 
 **Response:**
 
@@ -225,7 +220,7 @@ device has not posted within `OFFICER_STATUS_STALE_SECONDS`.
 curl -X POST http://localhost:3000/officer-status \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer change-me-shared-secret" \
-  -d '{"deviceId":"esp32-lounge-light-1","greenActive":true,"uptimeSec":42,"rssi":-55}'
+  -d '{"deviceId":"esp32-lounge-light-1","greenActive":true}'
 ```
 
 ## Printer control API

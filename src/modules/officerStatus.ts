@@ -19,16 +19,12 @@ const MESSAGE_SEARCH_LIMIT = 50;
 type DeviceStatus = {
 	deviceId: string;
 	greenActive: boolean;
-	uptimeSec: number;
-	rssi: number;
 	lastSeen: number;
 };
 
 type OfficerStatusPayload = {
 	deviceId?: unknown;
 	greenActive?: unknown;
-	uptimeSec?: unknown;
-	rssi?: unknown;
 };
 
 function constantTimeEqual(a: string, b: string): boolean {
@@ -47,10 +43,6 @@ function isAuthorized(req: Request, apiKey: string): boolean {
 	return constantTimeEqual(token, apiKey);
 }
 
-function toFiniteNumber(value: unknown, fallback: number): number {
-	return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
-}
-
 function parsePayload(body: OfficerStatusPayload): DeviceStatus | string {
 	if (typeof body.deviceId !== 'string' || body.deviceId.trim().length === 0) {
 		return 'deviceId must be a non-empty string';
@@ -63,8 +55,6 @@ function parsePayload(body: OfficerStatusPayload): DeviceStatus | string {
 	return {
 		deviceId: body.deviceId.trim(),
 		greenActive: body.greenActive === true,
-		uptimeSec: Math.max(0, toFiniteNumber(body.uptimeSec, 0)),
-		rssi: toFiniteNumber(body.rssi, 0),
 		lastSeen: Date.now(),
 	};
 }
