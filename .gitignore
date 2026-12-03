@@ -142,3 +142,6 @@ dist
 
 # Arduino firmware secrets (Wi-Fi password, API key)
 firmware/**/secrets.h
+
+# Arduino/PlatformIO build output
+firmware/**/build/
