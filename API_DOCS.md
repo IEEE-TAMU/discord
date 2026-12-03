@@ -225,4 +225,6 @@ curl -X POST http://localhost:3000/officer-status \
 
 ## Printer control API
 
-Printing is exposed through Discord slash commands (`/print`, `/print-status`, `/print-cancel`). The bot talks to a separate print-agent HTTP API on the print host; it is not part of the bot's own port-3000 API. See `nix-cluster/README.md` for the agent endpoints and configuration.
+Printing is exposed through Discord slash commands (`/print`, `/print-status`, `/print-continue`, `/print-cancel`). The bot talks to a separate print-agent HTTP API on the print host; it is not part of the bot's own port-3000 API. See `nix-cluster/README.md` for the agent endpoints and configuration.
+
+Virtual duplex is a manual whole-stack process. `/print` accepts `long-edge` or `short-edge`; both use the same reload motion, and the agent rotates the back pages automatically. After the front sides finish, `/print-status` shows the reload instructions and animation; reload the entire stack into the main tray and run `/print-continue`.

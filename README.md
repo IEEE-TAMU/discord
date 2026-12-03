@@ -92,8 +92,9 @@ The bot can print to the Brother MFC-7360N in the officer lounge through the pri
 
 Slash commands (guild-scoped, registered on startup):
 
-- `/print <file> [copies] [pages]` — print a PDF, PNG, JPEG, or plain-text attachment
-- `/print-status` — show printer state and queued jobs
+- `/print <file> [copies] [pages] [duplex]` — print a PDF, PNG, JPEG, or plain-text attachment
+- `/print-status` — show printer state and queued jobs, including virtual duplex prompts
+- `/print-continue <job>` — continue a virtual duplex job after reloading the whole stack
 - `/print-cancel <job>` — cancel a queued job
 
 Environment:
@@ -104,8 +105,11 @@ Environment:
 - `PRINT_ALLOWED_CHANNEL_IDS` — comma-separated channel IDs where commands are allowed
 - `PRINT_COOLDOWN_SECONDS` — per-user cooldown, default `5`
 - `PRINT_MAX_FILE_MB` — upload limit, default `10`
+- `PRINT_RELOAD_ANIMATION_URL` — optional reload animation shown when a duplex job is waiting
 
 If `PRINT_ALLOWED_ROLE_IDS` is empty, only members with **Manage Server** can print. Replies are ephemeral because print jobs may contain sensitive documents. See `nix-cluster/README.md` for the CUPS/print-agent setup.
+
+Virtual duplex is a manual whole-stack process. `/print` accepts `long-edge` or `short-edge`; both use the same reload motion and the agent rotates the back pages automatically. Virtual duplex currently requires a PDF and one copy. After the front sides finish, `/print-status` shows the reload animation and instructions; flip the entire stack once about the vertical/long edge into the main tray and run `/print-continue`.
 
 ## 3D printing
 
