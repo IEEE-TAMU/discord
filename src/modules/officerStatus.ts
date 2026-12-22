@@ -164,8 +164,8 @@ export const officerStatusModule: DiscordModule = {
 			) ?? null;
 		}
 
-		async function renderStatus() {
-			if (stopped || devices.size === 0) {
+		async function renderStatus(options: { allowCreate?: boolean } = {}) {
+			if (stopped) {
 				return;
 			}
 
@@ -193,6 +193,12 @@ export const officerStatusModule: DiscordModule = {
 						console.warn(`${MODULE_NAME}: could not edit status message, recreating:`, error);
 						statusMessage = null;
 					}
+				}
+
+				// On startup with no devices yet, update an existing message to
+				// offline but do not create one in an empty channel.
+				if (options.allowCreate === false) {
+					return;
 				}
 
 				statusMessage = await channel.send({ embeds: [embed] });
@@ -261,6 +267,11 @@ export const officerStatusModule: DiscordModule = {
 			void renderStatus();
 		}, STALE_CHECK_INTERVAL_MS);
 		staleTimer.unref?.();
+
+		// Device state is in memory only. If the bot restarted while devices
+		// were quiet, flip the existing embed to offline instead of leaving a
+		// stale "Officer present" from before the restart.
+		void renderStatus({ allowCreate: false });
 
 		stopModule = () => {
 			stopped = true;
