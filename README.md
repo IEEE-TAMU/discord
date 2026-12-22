@@ -71,9 +71,12 @@ channel updated in place. The ESP32 has no Wi-Fi or HTTP code.
 
 Environment:
 
-- `OFFICER_STATUS_CHANNEL_ID` — channel that holds the live status embed (required)
+- `OFFICER_STATUS_CHANNEL_ID` — channel that holds the live, public status embed (required)
 - `OFFICER_STATUS_API_KEY` — shared secret the bridge sends as `Authorization: Bearer <key>`. If empty, unauthenticated posts are allowed
 - `OFFICER_STATUS_STALE_SECONDS` — mark a device offline after this many seconds without an update, default `90`
+- `OFFICER_STATUS_ALERT_CHANNEL_ID` — optional internal channel for one offline alert after the stale timeout and one recovery alert when the sensor returns. Leave empty to disable alerts
+
+The public status embed stays simple: `⚪ Lounge sensor offline` / `No update from the lounge sensor in the last 90 seconds.` while stale, with no timestamps or device details. When the sensor returns it goes back to `🟢 Officer present` or `🔴 Lounge empty`. Alerts go to the separate internal channel.
 
 The embed shows **Officer present** when any device reports `greenActive: true`
 (the light is on) and **Lounge empty** when every device reports the light off. A

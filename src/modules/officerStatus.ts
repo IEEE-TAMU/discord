@@ -12,7 +12,7 @@ import { DiscordModule } from './index';
 const MODULE_NAME = 'officerStatus';
 const FOOTER_TEXT = 'ieee-tamu officer status';
 const DEFAULT_STALE_SECONDS = 90;
-const STALE_CHECK_INTERVAL_MS = 30000;
+const STALE_CHECK_INTERVAL_MS = 15000;
 const MAX_DEVICE_ID_LENGTH = 64;
 const MESSAGE_SEARCH_LIMIT = 50;
 
@@ -121,6 +121,7 @@ export const officerStatusModule: DiscordModule = {
 	name: MODULE_NAME,
 	start(client: Client, app: Express) {
 		const channelId = process.env.OFFICER_STATUS_CHANNEL_ID?.trim();
+		const alertChannelId = process.env.OFFICER_STATUS_ALERT_CHANNEL_ID?.trim();
 		const apiKey = process.env.OFFICER_STATUS_API_KEY ?? '';
 		const staleSeconds = Math.max(
 			15,
@@ -135,8 +136,13 @@ export const officerStatusModule: DiscordModule = {
 		}
 
 		const devices = new Map<string, DeviceStatus>();
+		const startedAt = Date.now();
+		const alertedDevices = new Set<string>();
+		let startupAlerted = false;
+		let alertCheckInFlight = false;
 		let statusMessage: Message | null = null;
 		let statusChannel: (SendableChannels & TextBasedChannel) | null = null;
+		let alertChannel: (SendableChannels & TextBasedChannel) | null = null;
 		let stopped = false;
 		let updateInFlight = false;
 		let renderPending = false;
@@ -162,6 +168,99 @@ export const officerStatusModule: DiscordModule = {
 					message.author.id === client.user?.id
 					&& message.embeds.some((embed) => embed.footer?.text === FOOTER_TEXT),
 			) ?? null;
+		}
+
+		async function resolveAlertChannel() {
+			if (!alertChannelId) {
+				return null;
+			}
+			if (alertChannel) {
+				return alertChannel;
+			}
+
+			const channel = await client.channels.fetch(alertChannelId);
+			if (!isSendableTextChannel(channel)) {
+				throw new Error(`alert channel ${alertChannelId} is not a sendable text channel`);
+			}
+
+			alertChannel = channel;
+			return channel;
+		}
+
+		function offlineAlertEmbed(deviceId?: string) {
+			const description = deviceId
+				? `No heartbeat from \`${deviceId}\` for at least ${staleSeconds} seconds. <#${channelId}> now shows the sensor offline.`
+				: `No heartbeat from the lounge sensor for at least ${staleSeconds} seconds. <#${channelId}> shows the sensor offline.`;
+			return new EmbedBuilder()
+				.setTitle('⚠️ Lounge presence sensor offline')
+				.setDescription(description)
+				.setColor(0xe67e22);
+		}
+
+		function onlineAlertEmbed(deviceId?: string) {
+			const description = deviceId
+				? `\`${deviceId}\` is reporting again.`
+				: 'The lounge presence sensor is reporting again.';
+			return new EmbedBuilder()
+				.setTitle('✅ Lounge presence sensor back online')
+				.setDescription(description)
+				.setColor(0x2ecc71);
+		}
+
+		async function sendAlert(embed: EmbedBuilder): Promise<boolean> {
+			try {
+				const channel = await resolveAlertChannel();
+				if (!channel) {
+					return false;
+				}
+				await channel.send({ embeds: [embed] });
+				return true;
+			}
+			catch (error) {
+				alertChannel = null;
+				console.error(`${MODULE_NAME}: failed to send alert:`, error);
+				return false;
+			}
+		}
+
+		async function checkAlerts() {
+			if (!alertChannelId || alertCheckInFlight) {
+				return;
+			}
+
+			alertCheckInFlight = true;
+			try {
+				const now = Date.now();
+				for (const device of devices.values()) {
+					const stale = now - device.lastSeen > staleSeconds * 1000;
+					if (stale && !alertedDevices.has(device.deviceId)) {
+						if (await sendAlert(offlineAlertEmbed(device.deviceId))) {
+							alertedDevices.add(device.deviceId);
+						}
+					}
+					else if (!stale && alertedDevices.has(device.deviceId)) {
+						if (await sendAlert(onlineAlertEmbed(device.deviceId))) {
+							alertedDevices.delete(device.deviceId);
+						}
+					}
+				}
+
+				if (devices.size === 0) {
+					if (!startupAlerted && now - startedAt > staleSeconds * 1000) {
+						if (await sendAlert(offlineAlertEmbed())) {
+							startupAlerted = true;
+						}
+					}
+				}
+				else if (startupAlerted) {
+					if (await sendAlert(onlineAlertEmbed())) {
+						startupAlerted = false;
+					}
+				}
+			}
+			finally {
+				alertCheckInFlight = false;
+			}
 		}
 
 		async function renderStatus(options: { allowCreate?: boolean } = {}) {
@@ -235,6 +334,7 @@ export const officerStatusModule: DiscordModule = {
 			);
 
 			void renderStatus();
+			void checkAlerts();
 
 			return res.json({
 				success: true,
@@ -261,10 +361,10 @@ export const officerStatusModule: DiscordModule = {
 		});
 
 		const staleTimer = setInterval(() => {
-			if (devices.size === 0) {
-				return;
+			if (devices.size > 0) {
+				void renderStatus();
 			}
-			void renderStatus();
+			void checkAlerts();
 		}, STALE_CHECK_INTERVAL_MS);
 		staleTimer.unref?.();
 

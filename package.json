@@ -1,6 +1,6 @@
 {
   "name": "ieee-tamu-discord-bot",
-  "version": "0.2.19",
+  "version": "0.2.20",
   "private": true,
   "scripts": {
     "dev": "tsx watch src/index.ts",
